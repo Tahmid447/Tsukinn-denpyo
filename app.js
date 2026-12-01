@@ -28,6 +28,17 @@ const numberValue = value => {
 const escapeHtml = value => textValue(value).replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
 })[character]);
+function fareValue(value) {
+  if (value == null || typeof value === "string" && !value.trim()) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
+  if (typeof value !== "string") return value;
+  const text = value.trim().replace(/^[¥￥]\s*/, "").replace(/\s*円$/, "");
+  return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : value;
+}
+function importedFare(entry, keys) {
+  const key = keys.find(key => Object.prototype.hasOwnProperty.call(entry, key));
+  return fareValue(key === undefined ? null : entry[key]);
+}
 const yen = value => new Intl.NumberFormat("ja-JP", {
   style: "currency", currency: "JPY", maximumFractionDigits: 0
 }).format(numberValue(value));
@@ -107,8 +118,8 @@ function blankEntry() {
     nearestStation: "",
     route: "",
     transport: "電車",
-    oneWayFare: 0,
-    roundTripFare: 0,
+    oneWayFare: null,
+    roundTripFare: null,
     fareType: "IC",
     verificationUrl: "",
     memo: ""
@@ -145,8 +156,8 @@ function blankState() {
 }
 
 function normalizeEntry(entry = {}) {
-  const oneWayFare = numberValue(entry.oneWayFare ?? entry.one_way_fare ?? entry.one_way_ic_yen ?? entry["片道運賃"] ?? entry["片道IC運賃"]);
-  const roundTripFare = numberValue(entry.roundTripFare ?? entry.round_trip_fare ?? entry.amount ?? entry.payable_yen ?? entry["往復金額"] ?? entry["請求額"]);
+  const oneWayFare = importedFare(entry, ["oneWayFare", "one_way_fare", "one_way_ic_yen", "片道運賃", "片道IC運賃"]);
+  const roundTripFare = importedFare(entry, ["roundTripFare", "round_trip_fare", "amount", "payable_yen", "往復金額", "請求額"]);
   const legacySite = textValue(entry.site ?? entry.workplace ?? entry.company ?? entry["勤務先"] ?? entry["勤務先・現場"]);
   return {
     id: textValue(entry.id || uniqueId("entry")),
@@ -159,7 +170,7 @@ function normalizeEntry(entry = {}) {
     route: textValue(entry.route ?? entry.section ?? entry["通勤区間"] ?? entry["区間"]),
     transport: textValue(entry.transport ?? entry.bus ?? entry["交通手段"] ?? "電車"),
     oneWayFare,
-    roundTripFare: roundTripFare || (oneWayFare ? oneWayFare * 2 : 0),
+    roundTripFare,
     fareType: textValue(entry.fareType ?? entry.fare_type ?? entry["運賃種別"] ?? "IC"),
     verificationUrl: textValue(entry.verificationUrl ?? entry.verification_url ?? entry["確認リンク"]),
     memo: textValue(entry.memo ?? entry.note ?? entry["備考"]),
@@ -263,12 +274,35 @@ function activePerson() {
 
 function markEdited(saveBackup = true) {
   state.workflow ||= { mode: currentMode, counts: {}, userApproved: false, openQuestions: false };
-  state.workflow.userApproved = false;
+  if (state.workflow.userApproved && !approvalMatches()) {
+    state.workflow.userApproved = false;
+    try { localStorage.removeItem(approvalKey()); } catch { /* storage optional */ }
+  }
   state.updatedAt = new Date().toISOString();
   state.demoMode = false;
   el("lastEdited").textContent = new Intl.DateTimeFormat("ja-JP", { dateStyle: "short", timeStyle: "short" }).format(new Date(state.updatedAt));
   if (saveBackup) saveRecoveryBackup("自動バックアップ");
   renderPlanning(false);
+  persistDraft();
+}
+
+const approvalKey = () => `tahmid-commute-approval-v1-${currentMode}`;
+function approvalSignature() {
+  return JSON.stringify({ month: state.targetMonth, company: state.companyName, date: state.submissionDate,
+    counts: state.workflow.counts, openQuestions: state.workflow.openQuestions, invalidCounts: state.workflow.invalidCounts || [],
+    people: state.people.map(p => ({ id: p.id, name: p.name, code: p.employeeCode, address: p.address, stations: p.nearestStations,
+      entries: p.entries.map(({ id, memo, verificationUrl, ...data }) => data) })) });
+}
+function approvalMatches() { return readStorage(approvalKey()) === approvalSignature(); }
+function restoreApproval() {
+  state.workflow.userApproved = approvalMatches() && Core.releaseBlockers(state, { approval: false }).length === 0;
+}
+function persistDraft() {
+  try { localStorage.setItem(draftKey(), JSON.stringify(exportState())); } catch { /* storage optional */ }
+}
+function guideApproval() {
+  el("reviewApproved").scrollIntoView({ behavior: "smooth", block: "center" });
+  el("reviewApproved").focus();
 }
 
 function saveRecoveryBackup(reason = "バックアップ") {
@@ -419,7 +453,7 @@ function renderPlanning(rebuildInputs = true) {
   el("openQuestions").checked = state.workflow.openQuestions;
   el("reviewApproved").checked = state.workflow.userApproved;
   const blockers = Core.releaseBlockers(state, { approval: false });
-  el("approvalStatus").textContent = state.workflow.userApproved ? "承認済み。印刷時も再チェックします。編集すると承認は解除されます。" : blockers.length ? `未承認：${blockers.length}件の未解決事項。Prompt Aで確認してください。` : "未承認：候補表と根拠を照合し、記入承認をチェックしてください。";
+  el("approvalStatus").textContent = state.workflow.userApproved ? "承認済み。保存・再読込・印刷では解除されません。勤務・対象者・経路・運賃等の変更時は再承認が必要です。" : blockers.length ? `未承認：${blockers.length}件の未解決事項があります。修正後に承認してください。` : "未承認：確認表を確認し、チェックを入れるか「確認表を承認する」を押してください。";
   el("chatgptPromptA").textContent = Core.buildPromptA(state);
   el("chatgptPromptB").textContent = Core.buildPromptB(state);
 }
@@ -445,8 +479,18 @@ el("reviewApproved").addEventListener("change", event => {
   const blockers = Core.releaseBlockers(state, { approval: false });
   if (event.target.checked && blockers.length) { showToast("未解決事項があるため承認できません", "error"); renderValidation(blockers.map(message => ({ level: "error", message }))); state.workflow.userApproved = false; }
   else state.workflow.userApproved = event.target.checked;
+  try {
+    if (state.workflow.userApproved) localStorage.setItem(approvalKey(), approvalSignature());
+    else localStorage.removeItem(approvalKey());
+  } catch { showToast("承認状態を端末へ保存できません。再読込後は再承認が必要です", "error"); }
+  persistDraft();
   renderPlanning(false);
 });
+el("approveReviewBtn").addEventListener("click", () => {
+  el("reviewApproved").checked = true;
+  el("reviewApproved").dispatchEvent(new Event("change", { bubbles: true }));
+});
+el("goToApprovalBtn").addEventListener("click", guideApproval);
 
 function switchMode(mode, updateUrl = true) {
   if (mode === currentMode) return;
@@ -457,6 +501,7 @@ function switchMode(mode, updateUrl = true) {
   const saved = modeDrafts.get(mode) || readStorage(draftKey());
   try { state = saved ? normalizeData(typeof saved === "string" ? JSON.parse(saved) : saved) : blankState(); }
   catch { state = blankState(); }
+  restoreApproval();
   activePersonId = state.people[0].id;
   invalidRows = new Set();
   if (updateUrl) {
@@ -552,9 +597,9 @@ function renderForm() {
         custom.value = "";
       }
     }
-    else entry[field] = ["oneWayFare", "roundTripFare"].includes(field) ? numberValue(event.target.value) : event.target.value;
+    else entry[field] = ["oneWayFare", "roundTripFare"].includes(field) ? fareValue(event.target.value) : event.target.value;
     if (field === "oneWayFare") {
-      entry.roundTripFare = entry.oneWayFare * 2;
+      entry.roundTripFare = Core.validFare(entry.oneWayFare) ? entry.oneWayFare * 2 : null;
       rowElement.querySelector('[data-field="roundTripFare"]').value = entry.roundTripFare;
     }
     if (["route", "siteAddress", "siteName", "clientName", "nearestStation", "verificationUrl"].includes(field)) {
@@ -650,9 +695,9 @@ function fareLine(entry) {
   const oneWay = numberValue(entry.oneWayFare);
   const roundTrip = numberValue(entry.roundTripFare);
   const type = entry.fareType || "IC";
-  if (!oneWay && !roundTrip) return "";
-  if (oneWay && roundTrip === oneWay * 2) return `${type} ${oneWay}円×2`;
-  if (oneWay) return `${type} 片道${oneWay}円／請求${roundTrip}円`;
+  if (!Core.validFare(entry.oneWayFare) || !Core.validFare(entry.roundTripFare)) return "";
+  if (roundTrip === oneWay * 2) return `${type} ${oneWay}円×2`;
+  if (Core.validFare(entry.oneWayFare)) return `${type} 片道${oneWay}円／請求${roundTrip}円`;
   return `${type} 請求${roundTrip}円`;
 }
 
@@ -751,9 +796,9 @@ function validatePeople(people, announce = true) {
     if (!person.entries.length) results.push({ level: "error", message: `${label}：勤務明細がありません。` });
     if (person.entries.length > 32) results.push({ level: "error", message: `${label}：会社様式2ページの上限32件を超えています。` });
     if (person.showDigitalHanko && !person.hankoName.trim()) results.push({ level: "error", message: `${label}：印鑑を表示する場合は印鑑名が必要です。` });
-    if (!person.showDigitalHanko) results.push({ level: "warning", message: `${label}：デジタル印鑑は非表示です。必要なら表示をオンにしてください。` });
+    if (!person.showDigitalHanko) results.push({ level: "info", message: `${label}：デジタル印鑑は非表示です（手書き押印可・任意設定）。` });
 
-    const seenDates = new Set();
+    const seenServices = new Set();
     person.entries.forEach((entry, index) => {
       if (Core.reviewFor(entry, person.id).status === "excluded") return;
       const rowNumber = index + 1;
@@ -761,10 +806,10 @@ function validatePeople(people, announce = true) {
       if (!entry.date.trim()) { results.push({ level: "error", message: `${label}・${rowNumber}行目：勤務日が空です。` }); invalid = true; }
       if (!entry.clientName.trim() && !entry.siteName.trim()) { results.push({ level: "error", message: `${label}・${rowNumber}行目：勤務先名または現場名が必要です。` }); invalid = true; }
       if (!entry.route.trim()) { results.push({ level: "error", message: `${label}・${rowNumber}行目：通勤区間が空です。` }); invalid = true; }
-      if (entry.route && !entry.route.includes("↔")) results.push({ level: "warning", message: `${label}・${entry.date || rowNumber + "行目"}：往復区間は「↔」表記を推奨します。` });
-      if (!(Number.isSafeInteger(Number(entry.oneWayFare)) && Number(entry.oneWayFare) > 0)) { results.push({ level: "error", message: `${label}・${entry.date || rowNumber + "行目"}：片道運賃を正の整数で入力してください。` }); invalid = true; }
-      if (!(Number.isSafeInteger(Number(entry.roundTripFare)) && Number(entry.roundTripFare) > 0 && Number(entry.roundTripFare) <= 999999)) { results.push({ level: "error", message: `${label}・${entry.date || rowNumber + "行目"}：往復金額は正の整数で6桁以内にしてください。` }); invalid = true; }
-      if (numberValue(entry.oneWayFare) && numberValue(entry.roundTripFare) !== numberValue(entry.oneWayFare) * 2) {
+      if (entry.route && !entry.route.includes("↔")) results.push({ level: "info", message: `${label}・${entry.date || rowNumber + "行目"}：往復区間は「↔」表記を推奨します。` });
+      if (!Core.validFare(entry.oneWayFare)) { results.push({ level: "error", message: `${label}・${entry.date || rowNumber + "行目"}：片道運賃は0以上の整数で入力してください（未入力不可）。` }); invalid = true; }
+      if (!Core.validFare(entry.roundTripFare) || entry.roundTripFare > 999999) { results.push({ level: "error", message: `${label}・${entry.date || rowNumber + "行目"}：往復金額は0以上の整数で6桁以内にしてください（未入力不可）。` }); invalid = true; }
+      if (Core.validFare(entry.oneWayFare) && Core.validFare(entry.roundTripFare) && entry.roundTripFare !== entry.oneWayFare * 2 && !entry.memo.trim()) {
         results.push({ level: "warning", message: `${label}・${entry.date || rowNumber + "行目"}：往復額が片道の2倍ではありません。片道利用・バス加算などの理由を備考で確認してください。` });
       }
       if (entry.verificationUrl && !safeHttpUrl(entry.verificationUrl)) results.push({ level: "warning", message: `${label}・${entry.date || rowNumber + "行目"}：確認リンクの形式を確認してください。` });
@@ -773,25 +818,27 @@ function validatePeople(people, announce = true) {
       if (entryMonth && targetMonthNumber && Number(entryMonth) !== targetMonthNumber) {
         results.push({ level: "warning", message: `${label}・${entry.date}：対象月外の勤務日です。月外精算として含めるか確認してください。` });
       }
-      if (entry.date && seenDates.has(entry.date)) results.push({ level: "warning", message: `${label}：${entry.date}が複数あります。別勤務なら問題ありません。` });
-      seenDates.add(entry.date);
+      const serviceKey = JSON.stringify([Core.serviceDate(entry.date, state.targetMonth) || entry.date, entry.workType, entry.clientName, entry.siteName, entry.siteAddress, entry.route, entry.transport, entry.oneWayFare, entry.roundTripFare].map(value => typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : value));
+      if (seenServices.has(serviceKey)) results.push({ level: "warning", message: `${label}・${entry.date}：勤務区分・勤務先・現場・経路・金額が同じ明細があります。独立した勤務か重複登録か確認してください。` });
+      seenServices.add(serviceKey);
       if (invalid && person.id === activePersonId) invalidRows.add(index);
     });
 
     const total = payableEntries(person).reduce((sum, entry) => sum + numberValue(entry.roundTripFare), 0);
-    if (!Number.isSafeInteger(total) || total <= 0 || total > 999999) results.push({ level: "error", message: `${label}：合計金額は正の整数で6桁以内にしてください。` });
+    if (!Number.isSafeInteger(total) || total < 0 || total > 999999) results.push({ level: "error", message: `${label}：合計金額は0以上の整数で6桁以内にしてください。` });
   });
 
   if (state.demoMode) {
     const companyLooksFictional = /架空|サンプル|デモ/.test(state.companyName);
     const peopleLookFictional = people.every(person => /^000\d+$/.test(person.employeeCode) && (!person.address || /サンプル|架空|デモ/.test(person.address)));
     if (!companyLooksFictional || !peopleLookFictional) results.push({ level: "error", message: "デモモードに実在情報らしい内容があります。公開前に架空データへ戻してください。" });
-    else results.push({ level: "success", message: "公開用デモは架空の氏名・コード・住所・勤務情報です。" });
+    else results.push({ level: "info", message: "公開用デモは架空の氏名・コード・住所・勤務情報です。" });
   }
-  if (people.every(person => person.entries.length <= 32)) results.push({ level: "success", message: "各対象者は1ページ目15件＋2ページ目17件の範囲内で、印刷時に行が途中分割されません。" });
+  if (people.every(person => person.entries.length <= 32)) results.push({ level: "info", message: "各対象者は1ページ目15件＋2ページ目17件の範囲内で、印刷時に行が途中分割されません。" });
 
   renderForm();
-  renderValidation(results);
+  if (announce || results.some(item => ["error", "warning"].includes(item.level))) renderValidation(results);
+  else el("validationPanel").hidden = true;
   const errors = results.filter(item => item.level === "error");
   const warnings = results.filter(item => item.level === "warning");
   if (errors.length) {
@@ -812,7 +859,8 @@ function renderValidation(results) {
   panel.className = `validation-panel surface ${errors ? "error" : warnings ? "warning" : "success-animation"}`;
   el("validationIcon").textContent = errors ? "×" : warnings ? "!" : "✓";
   el("validationTitle").textContent = errors ? `修正が必要：${errors}件` : warnings ? `確認事項：${warnings}件` : "問題なし・印刷準備完了";
-  el("validationList").innerHTML = results.map(item => `<li>${item.level === "error" ? "❌" : item.level === "warning" ? "⚠️" : "✅"} ${escapeHtml(item.message)}</li>`).join("");
+  el("validationList").innerHTML = results.map(item => `<li><strong>${item.level === "error" ? "ERROR" : item.level === "warning" ? "WARNING" : "INFO"}</strong> ${escapeHtml(item.message)}</li>`).join("");
+  el("goToApprovalBtn").hidden = Boolean(state.workflow.userApproved);
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -1011,7 +1059,7 @@ el("eraseAllStorageBtn").addEventListener("click", () => {
   if (!window.confirm("両モードの保存・下書き・復元データと現在の入力を完全削除します。復元できません。必要なら先にJSON保存してください。削除しますか？")) return;
   try {
     const keys = [OLD_STORAGE_KEY, LEGACY_STORAGE_KEY, OLD_BACKUP_KEY];
-    for (const mode of ["personal", "general"]) for (const kind of ["studio-v3", "studio-recovery-v3", "studio-draft-v3"]) keys.push(`tahmid-commute-${kind}-${mode}`);
+    for (const mode of ["personal", "general"]) for (const kind of ["studio-v3", "studio-recovery-v3", "studio-draft-v3", "approval-v1"]) keys.push(`tahmid-commute-${kind}-${mode}`);
     keys.forEach(key => localStorage.removeItem(key));
     modeDrafts.clear();
     state = blankState(); activePersonId = state.people[0].id; render();
@@ -1036,6 +1084,8 @@ el("loadLocalBtn").addEventListener("click", () => {
   try {
     saveRecoveryBackup("保存データを開く前");
     state = normalizeData(JSON.parse(stored));
+    restoreApproval();
+    persistDraft();
     activePersonId = state.people[0].id;
     invalidRows = new Set();
     render();
@@ -1053,6 +1103,8 @@ el("restoreBackupBtn").addEventListener("click", () => {
   try {
     const backup = JSON.parse(stored);
     state = normalizeData(backup.data || backup);
+    restoreApproval();
+    persistDraft();
     state.demoMode = false;
     activePersonId = state.people[0].id;
     invalidRows = new Set();
@@ -1252,12 +1304,15 @@ function stateFromLooseText(text) {
 function applyImportedState(imported, sourceName) {
   if (hasMeaningfulData()) saveRecoveryBackup(`${sourceName}読込前`);
   state = normalizeData(imported);
+  try { localStorage.removeItem(approvalKey()); } catch { /* imported approval is not trusted */ }
   state.demoMode = false;
   state.updatedAt = new Date().toISOString();
   activePersonId = state.people[0].id;
   invalidRows = new Set();
   render();
   setStatus(`${sourceName}を読み込みました`, `${state.people.length}名分を編集できます`);
+  persistDraft();
+  guideApproval();
   showToast(`${state.people.length}名分のデータを反映しました`, "success");
 }
 
@@ -1398,8 +1453,10 @@ function preparePrint(people, label) {
   const validation = validatePeople(people, false);
   if (!validation.ok) {
     showToast("修正が必要なため印刷を開始できません", "error");
+    if (!state.workflow.userApproved) guideApproval();
     return;
   }
+  if (validation.results.some(item => item.level === "warning") && !window.confirm("実質的な確認事項があります。表示内容を確認し、この内容で印刷しますか？")) return;
   const printRoot = el("printRoot");
   printRoot.innerHTML = people.map(pagesForPerson).join("");
   printRoot.style.setProperty("--print-scale", el("printScale").value || "1");
@@ -1417,6 +1474,10 @@ el("previewScale").addEventListener("change", event => {
 });
 window.addEventListener("afterprint", () => setStatus("印刷画面を閉じました", "必要なら内容を修正して再印刷できます"));
 
+try {
+  const draft = readStorage(draftKey());
+  if (draft && !window.COMMUTE_INITIAL_DATA) { state = normalizeData(JSON.parse(draft)); activePersonId = state.people[0].id; restoreApproval(); }
+} catch { /* malformed local draft does not prevent startup */ }
 el("muteBtn").setAttribute("aria-pressed", String(soundMuted));
 el("muteBtn").textContent = soundMuted ? "音 OFF" : "音 ON";
 el("soundVolume").value = Math.round(soundVolume * 100);

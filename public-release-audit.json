@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-04T05:18:24.141Z",
+  "generatedAt": "2026-12-01T04:50:18.596Z",
   "result": "PASS",
   "filesScanned": 47,
-  "privatePatternCount": 19,
+  "privatePatternCount": 0,
   "fictionalDataOnly": true,
   "failures": [],
   "files": [
@@ -36,23 +36,23 @@
     },
     {
       "name": "app.js",
-      "sha256": "a636c3d403c8cd3671f9f6c1648726215368c2e5188cf1fe6e6225d89902bd5c"
+      "sha256": "ff5b817cce7d6a58c24283a4a15709a267000780326b891768438ccc5d043439"
     },
     {
       "name": "commute-core.js",
-      "sha256": "0bcc67c258d56a7cb5c95b3301c45d29d089c826b71b3b2dfa6e173adaf98961"
+      "sha256": "ba1efe35dccfd94adad746c473c11d68f81175d19ae9a337f628f3f7b411b2b9"
     },
     {
       "name": "commute-slip-app-standalone.html",
-      "sha256": "ab2b7d3452ae21d30e9e6f7e5ee6d03f1a241e1716f386423119033dcc8dd9a5"
+      "sha256": "99e442f2a94ecb1a658168928085e8d1fcd561dc89808ffa77affd5d7f6d687a"
     },
     {
       "name": "commute-slip-blank-template.html",
-      "sha256": "ab2b7d3452ae21d30e9e6f7e5ee6d03f1a241e1716f386423119033dcc8dd9a5"
+      "sha256": "99e442f2a94ecb1a658168928085e8d1fcd561dc89808ffa77affd5d7f6d687a"
     },
     {
       "name": "index.html",
-      "sha256": "0c8c4357fd6d78c99ef12b232ecd75c4d8e4638eb03acbb864dfeee0cccaca4d"
+      "sha256": "38e25fadf5b86d7ae6bceef0960043cf05fea3ec0a0370ea519a9fbd6ca8cb20"
     },
     {
       "name": "package-lock.json",
@@ -180,15 +180,15 @@
     },
     {
       "name": "tests/app.test.cjs",
-      "sha256": "c8b5d0240ff7a0cd5e9909a4f68cadc036f30218c07b3dafbc95474378241214"
+      "sha256": "a18dd282d065d99b96bb599184b50a35ea13b708365a97cf85851187f6a71da1"
     },
     {
       "name": "tests/prompt-regressions.test.cjs",
-      "sha256": "456f1cb3d03022e5d21b64e2534d2a67e4cfa43e4824453c5e5dc4de6529fce8"
+      "sha256": "24714974262a366741881fd24c8ef8cfeda66ddaf201358cf98a0e5bf0a219c5"
     },
     {
       "name": "tests/route-selection-prompt.test.cjs",
-      "sha256": "c7a6158e2472ab2f994d3488b943e404b3cff1c81e68953bb880423659013e72"
+      "sha256": "68321d49ebe3be586339d5fc673d34b1c43cf6dd5cbb76cef00cc316c85e55dd"
     },
     {
       "name": "tests/workflow.test.cjs",

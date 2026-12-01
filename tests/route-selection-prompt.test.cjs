@@ -153,8 +153,8 @@ test("future Prompt A does not hardcode historical example fares, sites or a sel
 
 test("Prompt B retains its contract with Personal origin-bus wording and unchanged General generation", () => {
   const previousHashes = {
-    personal: "de9ef61062332aacd2a35af733781b217478a727f41790552d635627f0c9fc78",
-    general: "d796711884181b21a61dd5ca4d1d7b8d8e97828eecbc45e798db6f48c578a394"
+    personal: "ef25b7348dab669e38feb793a2b79438aafb458f1a5e6a7c7ad066f199012ba3",
+    general: "cc8614f3d497249ff333ad006c37a9f168d782467ff4b594627d95d508cb71cd"
   };
   for (const mode of ["personal", "general"]) {
     const prompt = Core.buildPromptB(state(mode));

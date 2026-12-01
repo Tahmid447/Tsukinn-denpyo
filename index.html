@@ -76,6 +76,7 @@
     <section id="validationPanel" class="validation-panel surface" aria-live="polite" hidden>
       <div class="validation-heading"><div><span id="validationIcon">✓</span><strong id="validationTitle">問題なし</strong></div><button class="icon-button" id="closeValidationBtn" type="button" aria-label="チェック結果を閉じる">×</button></div>
       <ul id="validationList"></ul>
+      <button id="goToApprovalBtn" type="button" class="button secondary" hidden>確認表の承認へ進む</button>
     </section>
 
     <section class="planning-panel surface" aria-labelledby="planningTitle">
@@ -89,6 +90,7 @@
         <label><input id="reviewApproved" type="checkbox"> 候補表・変更履歴・対象者・勤務日・経路・運賃を確認し、未解決事項がない内容の記入を承認する</label>
       </div>
       <p id="approvalStatus" class="panel-help" role="status">未承認：Prompt Aで確認してください。</p>
+      <button id="approveReviewBtn" type="button" class="button secondary">確認表を承認する</button>
     </section>
 
     <section class="workspace">

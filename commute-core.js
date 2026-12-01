@@ -6,6 +6,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   const clean = value => String(value ?? "").trim();
+  const validFare = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   const workTypes = new Set(["日勤", "夜勤", "研修", "現任研修", "day", "night", "training"]);
   const nonWorkTypes = new Set(["健康診断", "会社用件", "会社訪問", "medical_exam", "company_business"]);
   const evidenceKinds = new Set(["departure", "arrival", "start", "end", "next_morning", "actual_site", "user_confirmation"]);
@@ -111,7 +112,7 @@
         if (!serviceDate(entry.date, state.targetMonth)) blockers.push(`${label}：勤務日を確認してください。`);
         if (review.serviceDate && serviceDate(entry.date, state.targetMonth) !== review.serviceDate) blockers.push(`${label}：実勤務の開始日と記入日が一致しません。`);
         if (review.actualSite && ![entry.clientName, entry.siteName, [entry.clientName, entry.siteName].filter(Boolean).join("・")].includes(review.actualSite)) blockers.push(`${label}：実勤務証拠と記入現場が一致しません。`);
-        if (!(clean(entry.clientName) || clean(entry.siteName)) || !clean(entry.workType) || !clean(entry.route) || !(Number.isSafeInteger(entry.oneWayFare) && entry.oneWayFare > 0 && Number.isSafeInteger(entry.roundTripFare) && entry.roundTripFare > 0)) blockers.push(`${label}：勤務先・区分・経路・運賃が不明です。`);
+        if (!(clean(entry.clientName) || clean(entry.siteName)) || !clean(entry.workType) || !clean(entry.route) || !validFare(entry.oneWayFare) || !validFare(entry.roundTripFare)) blockers.push(`${label}：勤務先・区分・経路・運賃が不明または不正です。`);
       }
     }
     for (const row of reconcileWorkCounts(state)) {
@@ -220,5 +221,5 @@ siteNameは現場名だけを記載する。往復計算の説明・経路選定
 workTypeはイベント勤務でも、承認済みの勤務実態に対応するサイトで認識できる「日勤」「夜勤」「研修」等の区分を使用し、「イベント」だけを勤務区分にしない。イベントの詳細はsiteName・memoに残す。勤務区分が未確認なら推測で決めない。
 回数に合わせて勤務を補わない。勤務先は住所だけでなく会社名・現場名を優先。実データを公開用サンプルへ転用しない。`;
   }
-  return { countValue, labelFor, assessInstructionChain, reviewFor, serviceDate, reconcileWorkCounts, releaseBlockers, buildPromptA, buildPromptB };
+  return { validFare, countValue, labelFor, assessInstructionChain, reviewFor, serviceDate, reconcileWorkCounts, releaseBlockers, buildPromptA, buildPromptB };
 });

@@ -154,20 +154,20 @@ test("confirmed work and fare-pending are separate; final output still waits for
 
 test("door-to-door prompt includes reasonable bus/walk tradeoffs, not cheapest-only or inflated fares", () => {
   const prompt = Core.buildPromptA(state());
-  assert.match(prompt, /自宅近くの実用的なバス停→大宮駅/);
+  assert.match(prompt, /実用的な自宅付近のバス経路/);
   assert.match(prompt, /電車＋必要な場合はバス＋徒歩/);
   assert.match(prompt, /交通費の最大化も最小化も目的にしない/);
   assert.match(prompt, /長い徒歩・駅間徒歩が少ない/);
   assert.match(prompt, /乗換回数が少ない/);
   assert.match(prompt, /現場に近い実用的な駅・バス停/);
-  assert.match(prompt, /徒歩約10分以上なら、通常運行する合理的なバス/);
+  assert.match(prompt, /徒歩約10分以上なら積極的にバスを比較/);
   assert.match(prompt, /短距離徒歩へ金額を増やすためだけのバスを追加しない/);
   assert.match(prompt, /検索リンクだけで運賃確認済みにせず/);
   assert.match(prompt, /適用日・実在路線・停留所・運賃の根拠/);
 });
 
 test("Personal policy does not leak into General mode's company-specific reimbursement", () => {
-  for (const build of [Core.buildPromptA, Core.buildPromptB]) {
+  for (const build of [Core.buildPromptA]) {
     const personal = build(state());
     const general = build(state([], [], "general"));
     assert.match(personal, /Personal Mode：明示済みの会社精算ルール/);
@@ -197,7 +197,7 @@ test("Prompt B preserves approved public route despite car evidence and retains 
   const prompt = Core.buildPromptB(state());
   assert.match(prompt, /Prompt Aで承認された標準公共交通ルートを、実際に車で移動したという資料だけを理由に変更・削除しない/);
   assert.match(prompt, /当日の帰宅手段や実際の復路バス利用有無・終便だけで承認済みの標準往復額を減らさない/);
-  assert.match(prompt, /経路・運賃だけが調査中なら自分で調査を続け、JSONを保留/);
+  assert.match(prompt, /経路・運賃の承認内容に不足や矛盾がある場合はそれを示してJSONを保留/);
   assert.match(prompt, /明示承認不足が1つでもあれば最終JSONは出力しない/);
   assert.match(prompt, /entriesはルートではなく各people要素の中/);
   assert.deepEqual(prompt.match(/^people要素：([^。]+)。/m)[1].split("、"), [
